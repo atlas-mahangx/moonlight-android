@@ -36,6 +36,14 @@
     <string name="pcview_menu_eol">NVIDIA GameStream End-of-Service</string>
     <string name="pcview_menu_open_management_page">Go to Server Config</string>
     <string name="pcview_error_no_management_url">Cannot open server config page, cannot find server address.</string>
+    <string name="pcview_menu_remote_address">Remote Internet Address</string>
+    <string name="pcview_remote_address_title">Remote Internet Address</string>
+    <string name="pcview_remote_address_hint">IP, IP:port, hostname, or [IPv6]:port</string>
+    <string name="pcview_remote_address_auto">Auto-discovered: %s</string>
+    <string name="pcview_remote_address_clear">Clear</string>
+    <string name="pcview_remote_address_saved">Remote address saved</string>
+    <string name="pcview_remote_address_cleared">Remote address cleared</string>
+    <string name="pcview_remote_address_invalid">Invalid address. Use IP, hostname, or host:port (port 1–65535).</string>
 
     <!-- Network test strings -->
     <string name="nettest_title_waiting">Testing Network Connection</string>

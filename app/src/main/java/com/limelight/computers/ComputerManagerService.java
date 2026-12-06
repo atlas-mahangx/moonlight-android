@@ -303,6 +303,10 @@ public class ComputerManagerService extends Service {
                 }
             }
         }
+
+        public boolean updateManualAddress(String uuid, ComputerDetails.AddressTuple manualAddress) {
+            return ComputerManagerService.this.updateManualAddress(uuid, manualAddress);
+        }
     }
 
     @Override
@@ -524,6 +528,61 @@ public class ComputerManagerService extends Service {
         }
 
         releaseLocalDatabaseReference();
+    }
+
+    public boolean updateManualAddress(String uuid, ComputerDetails.AddressTuple manualAddress) {
+        if (uuid == null) {
+            return false;
+        }
+
+        ComputerDetails updatedComputer = null;
+        ComputerManagerListener currentListener = null;
+
+        synchronized (pollingTuples) {
+            PollingTuple targetTuple = null;
+            for (PollingTuple tuple : pollingTuples) {
+                if (uuid.equals(tuple.computer.uuid)) {
+                    targetTuple = tuple;
+                    break;
+                }
+            }
+
+            if (targetTuple == null) {
+                return false;
+            }
+
+            if (targetTuple.thread != null) {
+                targetTuple.thread.interrupt();
+            }
+
+            synchronized (targetTuple.networkLock) {
+                if (!getLocalDatabaseReference()) {
+                    return false;
+                }
+                try {
+                    targetTuple.computer.manualAddress = manualAddress;
+                    targetTuple.computer.state = ComputerDetails.State.UNKNOWN;
+                    targetTuple.lastSuccessfulPollMs = 0;
+                    dbManager.updateComputer(targetTuple.computer);
+                } finally {
+                    releaseLocalDatabaseReference();
+                }
+            }
+
+            if (pollingActive) {
+                targetTuple.thread = createPollingThread(targetTuple);
+                targetTuple.thread.start();
+            }
+
+            updatedComputer = targetTuple.computer;
+            currentListener = listener;
+        }
+
+        if (currentListener != null) {
+            currentListener.notifyComputerUpdated(updatedComputer);
+        }
+
+        return true;
     }
 
     private boolean getLocalDatabaseReference() {

@@ -26,6 +26,7 @@ import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.HelpLauncher;
+import com.limelight.utils.RemoteAddressHelper;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.UiHelper;
@@ -59,6 +60,7 @@ import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.AdapterView.AdapterContextMenuInfo;
 
@@ -136,6 +138,7 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
     private final static int GAMESTREAM_EOL_ID = 11;
     private final static int OPEN_MANAGEMENT_PAGE_ID = 20;
     private final static int PAIR_ID_OTP = 21;
+    private final static int EDIT_REMOTE_ADDRESS_ID = 22;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -454,9 +457,10 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
             menu.add(Menu.NONE, FULL_APP_LIST_ID, 4, getResources().getString(R.string.pcview_menu_app_list));
         }
 
-        menu.add(Menu.NONE, TEST_NETWORK_ID, 5, getResources().getString(R.string.pcview_menu_test_network));
-        menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
-        menu.add(Menu.NONE, VIEW_DETAILS_ID, 7,  getResources().getString(R.string.pcview_menu_details));
+        menu.add(Menu.NONE, EDIT_REMOTE_ADDRESS_ID, 5, getResources().getString(R.string.pcview_menu_remote_address));
+        menu.add(Menu.NONE, TEST_NETWORK_ID, 6, getResources().getString(R.string.pcview_menu_test_network));
+        menu.add(Menu.NONE, DELETE_ID, 7, getResources().getString(R.string.pcview_menu_delete_pc));
+        menu.add(Menu.NONE, VIEW_DETAILS_ID, 8,  getResources().getString(R.string.pcview_menu_details));
     }
 
     @Override
@@ -808,6 +812,10 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
                 HelpLauncher.launchGameStreamEolFaq(PcView.this);
                 return true;
 
+            case EDIT_REMOTE_ADDRESS_ID:
+                showEditRemoteAddressDialog(computer.details);
+                return true;
+
             case OPEN_MANAGEMENT_PAGE_ID:
                 String managementUrl = computer.guessManagementUrl();
                 if (managementUrl == null) {
@@ -819,6 +827,82 @@ public class PcView extends AppCompatActivity implements AdapterFragmentCallback
             default:
                 return super.onContextItemSelected(item);
         }
+    }
+
+    private void showEditRemoteAddressDialog(final ComputerDetails computer) {
+        final ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+        if (binder == null) {
+            Toast.makeText(PcView.this, getResources().getString(R.string.error_manager_not_running), Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        Context context = PcView.this;
+
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(50, 40, 50, 40);
+
+        if (computer.remoteAddress != null) {
+            TextView autoAddressView = new TextView(context);
+            autoAddressView.setText(getString(R.string.pcview_remote_address_auto, computer.remoteAddress.toString()));
+            autoAddressView.setPadding(0, 0, 0, 20);
+            layout.addView(autoAddressView);
+        }
+
+        final EditText addressInput = new EditText(context);
+        addressInput.setHint(R.string.pcview_remote_address_hint);
+        addressInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        addressInput.setSingleLine(true);
+        addressInput.setText(RemoteAddressHelper.format(computer.manualAddress));
+        addressInput.setSelection(addressInput.getText().length());
+        layout.addView(addressInput);
+
+        AlertDialog.Builder dialogBuilder = new AlertDialog.Builder(context);
+        dialogBuilder.setTitle(R.string.pcview_remote_address_title);
+        dialogBuilder.setView(layout);
+        dialogBuilder.setPositiveButton(R.string.save, null);
+        dialogBuilder.setNeutralButton(R.string.pcview_remote_address_clear, (dialog, which) -> {
+            new Thread(() -> {
+                final boolean updated = binder.updateManualAddress(computer.uuid, null);
+                if (updated) {
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(getApplicationContext(), R.string.pcview_remote_address_cleared, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }).start();
+        });
+        dialogBuilder.setNegativeButton(R.string.cancel, (dialog, which) -> dialog.dismiss());
+
+        AlertDialog dialog = dialogBuilder.create();
+        dialog.show();
+
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            final ComputerDetails.AddressTuple parsed;
+            try {
+                parsed = RemoteAddressHelper.parseOrNull(addressInput.getText().toString());
+            } catch (IllegalArgumentException e) {
+                Toast.makeText(context, R.string.pcview_remote_address_invalid, Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            new Thread(() -> {
+                final boolean updated = binder.updateManualAddress(computer.uuid, parsed);
+                if (updated) {
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(
+                                    getApplicationContext(),
+                                    parsed == null ? R.string.pcview_remote_address_cleared : R.string.pcview_remote_address_saved,
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                        }
+                    });
+                }
+            }).start();
+            dialog.dismiss();
+        });
     }
 
     private void removeComputer(ComputerDetails details) {
